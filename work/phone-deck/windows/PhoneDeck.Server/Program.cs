@@ -20,7 +20,7 @@ ReceiverLog.Install(Path.Combine(PhoneDeckDataDirectory.Get(), "logs"));
 
 var receiverIdentity = ReceiverIdentity.LoadOrCreate();
 using var lanIdentity = LanIdentity.LoadOrCreate(receiverIdentity.ComputerId);
-var builder = WebApplication.CreateBuilder(args);
+var builder = ReceiverHostBuilder.CreateBuilder(args);
 builder.Logging.ClearProviders();
 // 共享音频是不会自行结束的长流；退出时下面的端点会主动收尾，这里只做兜底，
 // 避免默认 30 秒等待让重启/更新时新实例抢不到端口。

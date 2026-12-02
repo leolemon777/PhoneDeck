@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace PhoneDeck.MacReceiver.Tests;
@@ -62,6 +63,8 @@ public sealed class MacManagedSettingsTests
             Assert.IsTrue(MacAutoStart.Enabled);
             var plist = File.ReadAllText(MacAutoStart.PlistPath);
             StringAssert.Contains(plist, "PhoneDeck &amp; Receiver", "路径必须做 XML 转义");
+            StringAssert.Contains(plist, "<key>WorkingDirectory</key><string>", "必须指定工作目录避免 launchd 默认从根目录启动");
+            StringAssert.Contains(plist, "<key>DOTNET_hostBuilder__reloadConfigOnChange</key><string>false</string>");
             StringAssert.Contains(plist, "<key>RunAtLoad</key><true/>");
 
             MacAutoStart.Set(false);
@@ -87,5 +90,55 @@ public sealed class MacManagedSettingsTests
         var written = false;
         Assert.IsTrue(gate.Apply(() => false, () => written = true));
         Assert.IsTrue(written);
+    }
+
+    [TestMethod]
+    public void EnsureSafePlistRepairsLegacyPlistWithoutWorkingDirectory()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "phonedeck-launchagent-repair-" + Guid.NewGuid().ToString("N"));
+        var executable = Path.Combine(directory, "PhoneDeck.Receiver");
+        var originalPlist = MacAutoStart.PlistPath;
+        var originalExecutable = MacAutoStart.Executable;
+        try
+        {
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(executable, "");
+            MacAutoStart.PlistPath = Path.Combine(directory, "LaunchAgents", MacAutoStart.Label + ".plist");
+            MacAutoStart.Executable = executable;
+            Directory.CreateDirectory(Path.GetDirectoryName(MacAutoStart.PlistPath)!);
+            File.WriteAllText(MacAutoStart.PlistPath, $"""
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+  <key>Label</key><string>{MacAutoStart.Label}</string>
+  <key>ProgramArguments</key><array><string>{executable}</string></array>
+  <key>RunAtLoad</key><true/>
+</dict></plist>
+""");
+
+            Assert.IsTrue(MacAutoStart.EnsureSafePlist(), "旧版 plist 缺少 WorkingDirectory 时必须自动修复");
+            var repaired = File.ReadAllText(MacAutoStart.PlistPath);
+            StringAssert.Contains(repaired, "<key>WorkingDirectory</key><string>");
+            StringAssert.Contains(repaired, ReceiverHostBuilder.DotnetReloadEnvVar);
+            Assert.IsFalse(MacAutoStart.EnsureSafePlist(), "已修复的 plist 不应重复重写");
+        }
+        finally
+        {
+            MacAutoStart.PlistPath = originalPlist;
+            MacAutoStart.Executable = originalExecutable;
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [TestMethod]
+    public void ReceiverHostBuilderDisablesFileWatchersAndPinsContentRoot()
+    {
+        var builder = ReceiverHostBuilder.CreateBuilder(Array.Empty<string>());
+        var actualRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(builder.Environment.ContentRootPath));
+        var expectedRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(AppContext.BaseDirectory));
+
+        Assert.AreEqual(expectedRoot, actualRoot);
+        Assert.IsFalse(
+            builder.Configuration.Sources.OfType<FileConfigurationSource>().Any(source => source.ReloadOnChange),
+            "接收端不得启用任何 ReloadOnChange 文件监听，避免在 launchd 下递归扫描根目录");
     }
 }

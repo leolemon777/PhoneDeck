@@ -1,5 +1,17 @@
 # PhoneDeck 项目交接说明
 
+## 2026-12-01：修复 Mac 后台内存暴涨至 5.8 GB / CPU 97%（launchd 根目录 FSEvents 监听）
+- **根因定位**：系统诊断报告 `PhoneDeck.Receiver_2026-12-01-224938_wanglizoudeMacBook-Air.cpu_resource.diag` 经同 UUID（`D212BF45-7F38-3529-AE48-D473D5A72B9E`）`.dSYM` `atos` 符号化确认，96% CPU 样本卡在 `FSEventsClientProcessMessageCallback → FileSystemWatcher.ProcessEvents → PhysicalFilesWatcher.OnRenamed → FileSystemEnumerator → __opendir2`。原因是 `~/Library/LaunchAgents/com.phonedeck.receiver.plist` 未设置 `WorkingDirectory`（launchd 默认从根目录 `/` 启动），而 `WebApplication.CreateBuilder(args)` 默认对 `ContentRootPath`（即 `/`）开启 `appsettings.json` 的 `reloadOnChange=true`，导致递归监控整个文件系统并触发全盘目录枚举与内存暴涨（最高 5.8 GB，随后被 `Killed: 9`）。
+- **本机已实机修复并验证（无需重编译、不破坏辅助功能签名）**：
+  - 更新 `~/Library/LaunchAgents/com.phonedeck.receiver.plist`，补充 `WorkingDirectory`（`/Users/wanglizou/Applications/言渡接收端.app/Contents/MacOS`）与 `EnvironmentVariables`（`DOTNET_hostBuilder__reloadConfigOnChange=false`、`DOTNET_CONTENTROOT`），通过 `launchctl bootout/bootstrap` 重启接收端。
+  - 实机复测（共享音频流 `audio.streaming=true` 运行中）：`vmmap` 物理内存降至 **~22 MB**，`top` CPU **~1.1%**，线程 19，`cwd` 为 App 内 `Contents/MacOS`，`sample` 确认无 `FSEvents` / `FileSystemWatcher` 线程，`/api/health` 报告 `accessibilityTrusted=true`、`audio.available=true`。
+- **源码永久防复发加固（代码已通过构建与测试）**：
+  - 新增共用 `work/phone-deck/shared/Receiver/ReceiverHostBuilder.cs`（由 `Receiver.Core.props` 引入，macOS 与 Windows `Program.cs` 统一调用）：在 `WebApplication.CreateBuilder` 前强制设置 `DOTNET_hostBuilder__reloadConfigOnChange=false` 与 `ASPNETCORE_hostBuilder__reloadConfigOnChange=false`、显式固定 `ContentRootPath = AppContext.BaseDirectory`，并清零全部 `FileConfigurationSource.ReloadOnChange`。
+  - `work/phone-deck/macos/PhoneDeck.Receiver/MacDesktopConfiguration.cs`：`MacAutoStart.Plist` 写入 `WorkingDirectory` 与 `DOTNET_hostBuilder__reloadConfigOnChange=false`，并新增 `MacAutoStart.EnsureSafePlist()` 在启动时静默自愈旧版 plist。
+  - 双端回归测试：`MacManagedSettingsTests.cs` 与新增 `windows/PhoneDeck.Server.Tests/ReceiverHostBuilderTests.cs` 断言 `ContentRootPath` 与零 `ReloadOnChange`、`EnsureSafePlist` 自愈逻辑；`AGENTS.md`「不可破坏的行为」已加入长期约束。
+  - **自动化验证**：清理 `work/tools` 前已用本机 `.NET 10.0.400` 验证 `PhoneDeck.Receiver.Tests` **51/51 通过**，`PhoneDeck.Server` 与 `PhoneDeck.Server.Tests` 交叉编译 **0 error**，`contracts/tools/validate.py` C1–C7 全部通过（Windows 单元测试仍需在 Windows/CI 运行）。
+- **待办**：如需让新编译的二进制也内置上述修复，可在 CI 或带 `.NET 10 SDK` 的环境重新构建部署（注意 Mac 换二进制后需重新在系统设置中授权辅助功能）；Typeless 当前仍报告选中 `MacBook Air麦克风 / Recommended`（未选中 BlackHole），需实机检查。
+
 ## 2026-11-09：Mac 接收端名称与图标
 - 本轮仅处理当前个人共享麦克风版本的 macOS 显示身份：显示名改为「言渡接收端」，图标由 Android 的 `yandu-app-icon-1024.png` 生成 `.icns`；Bundle ID 和可执行文件名保持兼容。
 - 本机安装包保留 `86af070` 的现有可执行程序，更新 plist 和图标并重新 ad-hoc 签名；启动服务正常，健康接口报告 BlackHole 可用且共享流正在运行。电脑身份、客户端凭据、两份证书及 server-settings 修改前后 SHA-256 一致，USB watchdog 仍关闭。原包备份位于用户数据目录 backups 的 `PhoneDeck-Receiver-20261108-235750-pre-yandu.zip`。

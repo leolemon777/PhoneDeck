@@ -38,6 +38,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)ReceiverJsonContexts.cs" Link="Core/ReceiverJsonContexts.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)TrustJsonContexts.cs" Link="Core/TrustJsonContexts.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)ReceiverApiModels.cs" Link="Core/ReceiverApiModels.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)ReceiverHostBuilder.cs" Link="Core/ReceiverHostBuilder.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)TargetEnvelopeValidator.cs" Link="Core/TargetEnvelopeValidator.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)../Audio/PcmLatency.cs" Link="Core/PcmLatency.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)../Audio/PhoneAudioFormat.cs" Link="Core/PhoneAudioFormat.cs" />
