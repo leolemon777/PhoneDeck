@@ -30,6 +30,8 @@ if (!isFirstInstance)
 }
 // 只有主实例写日志文件：第二个实例会立即退出，不应覆盖或轮换正在使用的日志。
 ReceiverLog.Install(MacLogDirectory());
+// 若本机保留着旧版 LaunchAgent（缺 WorkingDirectory 或 reloadConfigOnChange=false），启动时静默就地修复。
+try { MacAutoStart.EnsureSafePlist(); } catch { }
 
 var capabilities = new[]
 {
@@ -59,7 +61,7 @@ using var lanDiscovery = new LanDiscoveryResponder(
     lanIdentity.HttpsPort,
     capabilities);
 
-var builder = WebApplication.CreateBuilder(args);
+var builder = ReceiverHostBuilder.CreateBuilder(args);
 builder.Logging.ClearProviders();
 // 共享音频是不会自行结束的长流；退出时下面的端点会主动收尾，这里只做兜底，
 // 避免默认 30 秒等待让重启/升级时新实例抢不到端口。

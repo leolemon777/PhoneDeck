@@ -233,16 +233,49 @@ internal static class MacAutoStart
         DesktopConfiguration.WriteText(PlistPath, Plist(Executable));
     }
 
-    internal static string Plist(string executable) => $"""
+    internal static bool EnsureSafePlist()
+    {
+        if (Executable is null || !File.Exists(Executable) || !File.Exists(PlistPath))
+        {
+            return false;
+        }
+        var content = File.ReadAllText(PlistPath);
+        if (!content.Contains(SecurityElement.Escape(Executable), StringComparison.Ordinal))
+        {
+            return false;
+        }
+        if (content.Contains("<key>WorkingDirectory</key>", StringComparison.Ordinal)
+            && content.Contains(ReceiverHostBuilder.DotnetReloadEnvVar, StringComparison.Ordinal))
+        {
+            return false;
+        }
+        DesktopConfiguration.WriteText(PlistPath, Plist(Executable));
+        return true;
+    }
+
+    internal static string Plist(string executable)
+    {
+        var workingDirectory = Path.GetDirectoryName(executable);
+        if (string.IsNullOrEmpty(workingDirectory))
+        {
+            workingDirectory = AppContext.BaseDirectory;
+        }
+
+        return $"""
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
   <key>Label</key><string>{Label}</string>
+  <key>WorkingDirectory</key><string>{SecurityElement.Escape(workingDirectory)}</string>
+  <key>EnvironmentVariables</key><dict>
+    <key>{ReceiverHostBuilder.DotnetReloadEnvVar}</key><string>false</string>
+  </dict>
   <key>ProgramArguments</key><array><string>{SecurityElement.Escape(executable)}</string></array>
   <key>RunAtLoad</key><true/>
   <key>ProcessType</key><string>Interactive</string>
 </dict>
 </plist>
 """;
+    }
 }

@@ -53,6 +53,7 @@
 - USB 请求保留 requestId 去重和确认。
 - 组合键发生异常时尽力释放所有修饰键。
 - 手机音频默认不落盘。
+- Windows / macOS 接收端必须通过 `shared/Receiver/ReceiverHostBuilder.CreateBuilder` 初始化 Kestrel，禁止裸调 `WebApplication.CreateBuilder(args)` 或启用 `reloadConfigOnChange` 文件监听；macOS LaunchAgent 必须包含 `WorkingDirectory` 与 `DOTNET_hostBuilder__reloadConfigOnChange=false`（防止 `launchd` 以 `/` 启动后触发全盘 `FSEvents` 导致高 CPU 与 GB 级内存泄漏）。
 
 ## 安全约束
 
