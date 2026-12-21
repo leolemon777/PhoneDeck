@@ -1,5 +1,12 @@
 # PhoneDeck 项目交接说明
 
+## 2026-12-21 校园网手动地址连接（待验证）
+
+- 手动输入 IP 原先依赖单播 UDP 8767 查询电脑身份；校园网即使允许 TCP 8766，也可能限制 UDP，导致手动添加失败。
+- 新接收端在 HTTPS 8766 提供仅返回电脑 ID、名称和平台的 `/api/lan/pair/identity`；Android 手动地址优先通过 TLS 查询，旧接收端仍回退 UDP。发放凭据仍需要电脑本机确认、四位码核对及证书固定。
+- 验证：`git diff --check` 通过；本机只有 .NET 8，仓库要求 SDK 10.0.400，且无 Android SDK，尚未完成构建与真机校园网验收。
+- 待办：在 CI/安装完整 SDK 的环境执行 Android build/lint、Windows/Mac build/test，并使用校园网手机与电脑确认 TCP 8766 可达及首次配对。
+
 ## 2026-10-07 GitHub Release 中英双语（最新状态）
 
 - **范围**：用户要求仅补齐 GitHub 中英文。`README.md` 与 `README.en.md` 已提供两种语言；本次为

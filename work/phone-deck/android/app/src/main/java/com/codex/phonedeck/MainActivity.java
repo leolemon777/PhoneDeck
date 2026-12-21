@@ -2710,7 +2710,13 @@ public final class MainActivity extends Activity {
                     }
                     showActionFeedback("●  正在联系 " + host + "…", theme.muted);
                     nearbyExecutor.execute(() -> {
-                        LanDiscoveryClient.DiscoveredComputer found = LanDiscoveryClient.queryHost(host, 1200);
+                        LanDiscoveryClient.DiscoveredComputer found = null;
+                        try {
+                            found = NearbyPairingClient.queryHostHttps(host);
+                        } catch (Exception ignored) {
+                            // Older receivers only answer the UDP identity query.
+                            found = LanDiscoveryClient.queryHost(host, 1200);
+                        }
                         mainHandler.post(() -> {
                             if (found == null || found.port <= 0) {
                                 showActionFeedback("✕  " + host + " 上没有找到言渡电脑，请确认接收端已打开", theme.warning);

@@ -27,6 +27,22 @@ final class NearbyPairingClient {
         return hex.toString();
     }
 
+    /** Manual IP discovery over TLS, independent of campus networks' UDP/mDNS policies. */
+    static LanDiscoveryClient.DiscoveredComputer queryHostHttps(String host) throws Exception {
+        final int port = 8766;
+        String certificate = PhoneDeckHttp.fetchCertificateSha256(host, port, 3000);
+        PhoneDeckEndpoint endpoint = new PhoneDeckEndpoint(
+                "https://" + host + ":" + port, null, certificate, "连接", null);
+        JSONObject identity = PhoneDeckHttp.getJson(endpoint, "/api/lan/pair/identity", 3000, 3000);
+        String computerId = identity.optString("computerId", "");
+        if (!identity.optBoolean("ok", false) || computerId.isBlank()) {
+            throw new IllegalArgumentException("电脑没有返回有效身份");
+        }
+        return new LanDiscoveryClient.DiscoveredComputer(computerId,
+                identity.optString("displayName", "未命名电脑"), host, port,
+                identity.optString("platform", "unknown"));
+    }
+
     /** 与 PairingWindowManager.NearbyCheckCode 同一公式：前 4 字节大端取模 10000。 */
     static String checkCode(String certificateSha256, String clientId, String nonce) {
         try {
